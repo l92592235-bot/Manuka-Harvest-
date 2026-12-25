@@ -1,0 +1,6 @@
+{
+  "name": "Manuka Harvest",
+  "description": "A bilingual Arabic and English Manuka honey harvesting game with a New Zealand UMF grade guide.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
