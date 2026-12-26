@@ -4,6 +4,8 @@ import {
   GamePhase,
   Lang,
   MAX_LIVES,
+  ROUND_DURATION,
+  RoundOutcome,
   SHIELD_DURATION,
   TEXTS,
   getSceneIndex,
@@ -138,6 +140,8 @@ interface ScenePalette {
 
 export interface HudSnapshot {
   phase: GamePhase;
+  outcome: RoundOutcome | null;
+  timeRemaining: number;
   score: number;
   bestScore: number;
   lives: number;
@@ -191,6 +195,8 @@ export class ManukaGameEngine {
   private bestScore = loadBestScore();
   private isNewBest = false;
   private lives = MAX_LIVES;
+  private timeRemaining = ROUND_DURATION;
+  private outcome: RoundOutcome | null = null;
   private shieldTimer = 0;
   private boostTimer = 0;
   private invulnTimer = 0;
@@ -283,6 +289,8 @@ export class ManukaGameEngine {
     soundEngine.unlock();
     this.score = 0;
     this.lives = MAX_LIVES;
+    this.timeRemaining = ROUND_DURATION;
+    this.outcome = null;
     this.shieldTimer = 0;
     this.boostTimer = 0;
     this.invulnTimer = 0;
@@ -319,7 +327,7 @@ export class ManukaGameEngine {
 
   public claimRewardNow(): void {
     if (this.rewardUnlocked) {
-      this.finishGame();
+      this.finishGame('CLAIMED_EARLY');
     }
   }
 
@@ -442,6 +450,8 @@ export class ManukaGameEngine {
     const tier = getUmfTier(this.score);
     this.onHudUpdate({
       phase: this.phase,
+      outcome: this.outcome,
+      timeRemaining: Math.max(0, this.timeRemaining),
       score: this.score,
       bestScore: this.bestScore,
       lives: this.lives,
@@ -664,6 +674,20 @@ export class ManukaGameEngine {
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
+    // 35-second round countdown timer
+    this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+    if (this.timeRemaining <= 0) {
+      if (this.lives > 0) {
+        this.rewardUnlocked = true;
+        this.emitParticles(this.width / 2, this.height * 0.36, '#ffd700', 34, 240);
+        this.emitShockwave(this.player.x, this.player.y, '#ffd700', 140);
+        this.finishGame('TIME_VICTORY');
+      } else {
+        this.finishGame('OUT_OF_LIVES');
+      }
+      return;
+    }
+
     // Sparkling golden speed trail intensified during boost.
     if (Math.random() < (this.boostTimer > 0 ? 0.72 : 0.18)) {
       this.particles.push({
@@ -729,7 +753,7 @@ export class ManukaGameEngine {
             this.emitPopup(item.x, item.y - 12, t.hitToast, '#f0abfc', 1.12);
             if (this.lives <= 0) {
               this.lives = 0;
-              this.finishGame();
+              this.finishGame('OUT_OF_LIVES');
             }
             this.pushHud(true);
           }
@@ -802,14 +826,19 @@ export class ManukaGameEngine {
     this.pushHud(false);
   }
 
-  private finishGame(): void {
+  private finishGame(outcome: RoundOutcome): void {
     this.phase = 'GAME_OVER';
+    this.outcome = outcome;
     if (this.score > this.bestScore) {
       this.bestScore = this.score;
       this.isNewBest = true;
       saveBestScore(this.bestScore);
     }
-    soundEngine.playGameOver();
+    if (outcome === 'TIME_VICTORY' || outcome === 'CLAIMED_EARLY') {
+      soundEngine.playRankUp();
+    } else {
+      soundEngine.playGameOver();
+    }
     this.pushHud(true);
   }
 
@@ -1078,7 +1107,7 @@ export class ManukaGameEngine {
     ctx.closePath();
     ctx.fill();
 
-    // Subtle semi-transparent brand logo watermark blended onto the bottom green hills.
+    // Subtle semi-transparent brand logo/billboard watermark blended onto the bottom green hills.
     if (this.logoLoaded && this.logoImg) {
       ctx.save();
       ctx.globalAlpha = 0.24;
@@ -1093,6 +1122,22 @@ export class ManukaGameEngine {
       }
       ctx.drawImage(this.logoImg, (w - drawW) / 2, h * 0.935 - drawH / 2, drawW, drawH);
       ctx.restore();
+    } else {
+      const sponsorName = (this.brandConfig.brandName[this.lang] || '').trim();
+      if (sponsorName) {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `700 ${Math.max(13, Math.min(20, Math.round(w * 0.026)))}px "Plus Jakarta Sans", "Tajawal", sans-serif`;
+        ctx.globalAlpha = 0.34;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(sponsorName, w / 2, h * 0.945);
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = this.brandConfig.themeColors.ctaButton;
+        const barW = Math.min(120, Math.max(54, sponsorName.length * 7));
+        ctx.fillRect(w / 2 - barW / 2, h * 0.945 + 12, barW, 2.5);
+        ctx.restore();
+      }
     }
 
     // Manuka blossoms along the foreground.
@@ -1268,11 +1313,17 @@ export class ManukaGameEngine {
     ctx.fillRect(-r * 0.76, -r * 0.24, r * 1.52, r * 0.8);
     ctx.strokeRect(-r * 0.76, -r * 0.24, r * 1.52, r * 0.8);
 
+    const rawLabel =
+      (this.brandConfig.jarLabel || '').trim() ||
+      (this.brandConfig.brandName[this.lang] || '').trim() ||
+      'UMF 15';
+    const jarText = rawLabel.slice(0, 12);
+    const fontScale = jarText.length > 8 ? 0.24 : jarText.length > 6 ? 0.28 : 0.34;
     ctx.fillStyle = '#1b140d';
-    ctx.font = `800 ${Math.round(r * 0.34)}px "Plus Jakarta Sans", sans-serif`;
+    ctx.font = `800 ${Math.round(r * fontScale)}px "Plus Jakarta Sans", "Tajawal", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('UMF 15', 0, r * 0.16);
+    ctx.fillText(jarText, 0, r * 0.16);
 
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.fillRect(-r * 0.64, -r * 0.46, r * 0.14, r * 1.18);

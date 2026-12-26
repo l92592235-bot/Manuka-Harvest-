@@ -1,6 +1,15 @@
 import { FormEvent, useState } from 'react';
 import { X } from 'lucide-react';
-import { BRAND_CONFIG, BrandConfig } from '../brandConfig';
+import {
+  BRAND_CONFIG,
+  BrandConfig,
+  getReadableInk,
+  sanitizeBrandText,
+  sanitizeCouponCode,
+  sanitizeHexColor,
+  sanitizeHttpUrl,
+  sanitizeJarLabel,
+} from '../brandConfig';
 import { LocalizedTexts } from '../data/manukaData';
 
 interface BrandCustomizerProps {
@@ -13,6 +22,7 @@ interface BrandCustomizerProps {
 export function BrandCustomizer({ t, config, onSave, onClose }: BrandCustomizerProps) {
   const [brandEn, setBrandEn] = useState(config.brandName.en);
   const [brandAr, setBrandAr] = useState(config.brandName.ar);
+  const [jarLabel, setJarLabel] = useState(config.jarLabel);
   const [logoUrl, setLogoUrl] = useState(config.logoUrl);
   const [productImageUrl, setProductImageUrl] = useState(config.productImageUrl);
   const [discountCode, setDiscountCode] = useState(config.discountCode);
@@ -26,24 +36,29 @@ export function BrandCustomizer({ t, config, onSave, onClose }: BrandCustomizerP
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const parsedScore = parseInt(targetScore, 10);
+    const safeLogo = sanitizeHttpUrl(logoUrl);
+    const safeProduct = sanitizeHttpUrl(productImageUrl);
+    const safeStore = sanitizeHttpUrl(storeUrl);
+
     onSave({
       brandName: {
-        en: brandEn.trim() || BRAND_CONFIG.brandName.en,
-        ar: brandAr.trim() || BRAND_CONFIG.brandName.ar,
+        en: sanitizeBrandText(brandEn, 32) || BRAND_CONFIG.brandName.en,
+        ar: sanitizeBrandText(brandAr, 32) || BRAND_CONFIG.brandName.ar,
       },
-      logoUrl: logoUrl.trim(),
-      productImageUrl: productImageUrl.trim() || BRAND_CONFIG.productImageUrl,
-      discountCode: (discountCode.trim() || BRAND_CONFIG.discountCode).toUpperCase(),
+      jarLabel: sanitizeJarLabel(jarLabel, 12) || BRAND_CONFIG.jarLabel,
+      logoUrl: safeLogo === null ? '' : safeLogo,
+      productImageUrl: safeProduct || BRAND_CONFIG.productImageUrl,
+      discountCode: sanitizeCouponCode(discountCode, 20) || BRAND_CONFIG.discountCode,
       targetScoreForReward:
         Number.isFinite(parsedScore) && parsedScore >= 10
           ? Math.min(1000, parsedScore)
           : BRAND_CONFIG.targetScoreForReward,
-      storeUrl: storeUrl.trim() || BRAND_CONFIG.storeUrl,
+      storeUrl: safeStore || BRAND_CONFIG.storeUrl,
       themeColors: {
-        skyTop,
-        skyBottom,
-        hills,
-        ctaButton,
+        skyTop: sanitizeHexColor(skyTop) || BRAND_CONFIG.themeColors.skyTop,
+        skyBottom: sanitizeHexColor(skyBottom) || BRAND_CONFIG.themeColors.skyBottom,
+        hills: sanitizeHexColor(hills) || BRAND_CONFIG.themeColors.hills,
+        ctaButton: sanitizeHexColor(ctaButton) || BRAND_CONFIG.themeColors.ctaButton,
       },
     });
     onClose();
@@ -52,6 +67,7 @@ export function BrandCustomizer({ t, config, onSave, onClose }: BrandCustomizerP
   const handleReset = () => {
     setBrandEn(BRAND_CONFIG.brandName.en);
     setBrandAr(BRAND_CONFIG.brandName.ar);
+    setJarLabel(BRAND_CONFIG.jarLabel);
     setLogoUrl(BRAND_CONFIG.logoUrl);
     setProductImageUrl(BRAND_CONFIG.productImageUrl);
     setDiscountCode(BRAND_CONFIG.discountCode);
@@ -99,6 +115,7 @@ export function BrandCustomizer({ t, config, onSave, onClose }: BrandCustomizerP
               <input
                 id="wl-brand-en"
                 type="text"
+                maxLength={32}
                 value={brandEn}
                 onChange={(e) => setBrandEn(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-[#120e0a] border border-[rgba(242,212,128,0.22)] text-sm text-[#f7f1e5] focus:outline-none focus:border-[#f2d480]"
@@ -111,6 +128,7 @@ export function BrandCustomizer({ t, config, onSave, onClose }: BrandCustomizerP
               <input
                 id="wl-brand-ar"
                 type="text"
+                maxLength={32}
                 value={brandAr}
                 onChange={(e) => setBrandAr(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-[#120e0a] border border-[rgba(242,212,128,0.22)] text-sm text-[#f7f1e5] focus:outline-none focus:border-[#f2d480]"
@@ -118,7 +136,20 @@ export function BrandCustomizer({ t, config, onSave, onClose }: BrandCustomizerP
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs text-[#d6c8b2] mb-1" htmlFor="wl-jar-label">
+                {t.fieldJarLabel}
+              </label>
+              <input
+                id="wl-jar-label"
+                type="text"
+                maxLength={12}
+                value={jarLabel}
+                onChange={(e) => setJarLabel(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-[#120e0a] border border-[rgba(242,212,128,0.22)] text-sm text-[#f7f1e5] focus:outline-none focus:border-[#f2d480]"
+              />
+            </div>
             <div>
               <label className="block text-xs text-[#d6c8b2] mb-1" htmlFor="wl-code">
                 {t.fieldDiscountCode}
@@ -126,6 +157,7 @@ export function BrandCustomizer({ t, config, onSave, onClose }: BrandCustomizerP
               <input
                 id="wl-code"
                 type="text"
+                maxLength={20}
                 value={discountCode}
                 onChange={(e) => setDiscountCode(e.target.value.toUpperCase())}
                 className="w-full px-3 py-2 rounded-lg bg-[#120e0a] border border-[rgba(242,212,128,0.22)] text-sm text-[#f2d480] font-semibold tracking-wider focus:outline-none focus:border-[#f2d480]"
@@ -213,8 +245,8 @@ export function BrandCustomizer({ t, config, onSave, onClose }: BrandCustomizerP
           <div className="flex items-center gap-3 pt-2">
             <button
               type="submit"
-              className="flex-1 py-2.5 px-4 rounded-xl text-[#14100b] text-sm font-bold transition-all hover:brightness-105 cursor-pointer"
-              style={{ backgroundColor: ctaButton }}
+              className="flex-1 py-2.5 px-4 rounded-xl text-sm font-bold transition-all hover:brightness-105 cursor-pointer"
+              style={{ backgroundColor: ctaButton, color: getReadableInk(ctaButton) }}
             >
               {t.saveBtn}
             </button>
